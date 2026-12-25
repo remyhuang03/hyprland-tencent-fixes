@@ -51,7 +51,7 @@ Run `qq/test.sh` after installing to check it without QQ. It replaces your clipb
 
 ## WeChat: display, input method, files
 
-- **Display**: WeChat's bundled Qt 5 ignores the window size Hyprland assigns on Wayland, so it runs on XWayland. With `xwayland:force_zero_scaling` on, the launcher uses each monitor's scale. Restart WeChat after changing a scale.
+- **Display**: WeChat's bundled Qt 5 ignores the window size Hyprland assigns on Wayland, so it runs on XWayland. With `xwayland:force_zero_scaling` on, the launcher applies the scale of the monitor focused at start to every monitor. WeChat cannot switch scales while running: it would show garbage at the edges or a cropped window. To use another scale, focus that monitor and restart WeChat.
 - **Input method**: sets `QT_IM_MODULE=fcitx`, unless the variable is already set.
 - **Files**: runs `/opt/wechat/wechat` directly instead of through the `portable` sandbox of the AUR `wechat` package, so the file picker reaches every folder.
 

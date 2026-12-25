@@ -6,12 +6,13 @@ export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}" XMODIFIERS="${XMODIFIERS:-@im=fcitx
 # File dialogs come from the desktop portal and can reach every folder.
 export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 
-# With xwayland:force_zero_scaling, X11 apps must scale themselves: follow each monitor.
-# shortcut: read once at start, restart WeChat after changing a monitor's scale.
+# With xwayland:force_zero_scaling, X11 apps must scale themselves. Use one scale everywhere:
+# WeChat never resizes its canvas for another scale, which leaves garbage or a cropped window.
+# shortcut: the focused monitor's scale at start, restart WeChat to change it.
 if hyprctl getoption xwayland:force_zero_scaling | grep -qE 'true|int: 1'; then
-    unset QT_SCALE_FACTOR
+    unset QT_SCREEN_SCALE_FACTORS
     export QT_AUTO_SCREEN_SCALE_FACTOR=0 QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough
-    QT_SCREEN_SCALE_FACTORS=$(hyprctl monitors -j | jq -r 'map("\(.name)=\(.scale)") | join(";")')
-    export QT_SCREEN_SCALE_FACTORS
+    QT_SCALE_FACTOR=$(hyprctl monitors -j | jq -r '.[] | select(.focused).scale')
+    export QT_SCALE_FACTOR
 fi
 exec /opt/wechat/wechat "$@"

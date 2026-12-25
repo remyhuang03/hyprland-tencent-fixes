@@ -53,7 +53,7 @@ QQ 的窗口是 Wayland 的，原生模块 `wrapper.node` 却用 X11 写剪贴�
 
 ## 微信：显示、输入法和文件
 
-- **显示**：微信自带的 Qt 5 在 Wayland 下不遵守 Hyprland 分配的窗口大小，所以改用 XWayland。开启 `xwayland:force_zero_scaling` 时，脚本会读取每个显示器的缩放比例。改了显示器缩放后要重启微信。
+- **显示**：微信自带的 Qt 5 在 Wayland 下不遵守 Hyprland 分配的窗口大小，所以改用 XWayland。开启 `xwayland:force_zero_scaling` 时，脚本会把启动时聚焦的显示器的缩放用在所有显示器上。微信运行时不能切换缩放，否则窗口边缘会花屏或画面被裁切。想换成另一个缩放，先聚焦到那个显示器，再重启微信。
 - **输入法**：设置 `QT_IM_MODULE=fcitx`。如果环境里已经有这个变量，就用原来的值。
 - **文件**：直接运行 `/opt/wechat/wechat`，不经过 AUR `wechat` 包的 `portable` 沙箱，文件选择器可以访问所有目录。
 
