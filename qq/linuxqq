@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start QQ with its X11-only copies forwarded to the Wayland clipboard, see clipboard_hook.c
+dir="$HOME/.local/share/hyprland-tencent-fixes/qq"
+export X11_CLIPBOARD_BRIDGE="$dir/x11-to-wayland-clipboard"
+export LD_PRELOAD="$dir/clipboard_hook.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec /usr/bin/linuxqq "$@"

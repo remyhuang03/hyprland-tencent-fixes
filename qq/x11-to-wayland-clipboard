@@ -1,0 +1,27 @@
+#!/bin/sh
+# Copy the X11 clipboard to the Wayland one. Started by clipboard_hook.c after QQ copies something.
+# shortcut: wl-copy offers one format at a time, so the most useful one wins.
+unset LD_PRELOAD LD_LIBRARY_PATH
+from_x11() { timeout 5 xclip -selection clipboard -o -t "$1"; }
+
+targets=$(from_x11 TARGETS) || exit 1
+has() { printf '%s\n' "$targets" | grep -qxF "$1"; }
+
+if has image/png; then
+    image=$(mktemp) || exit 1
+    trap 'rm -f "$image" "$image.png"' EXIT
+    from_x11 image/png > "$image"
+    # QQ also labels JPEG and GIF data as image/png, which strict readers reject.
+    if [ "$(file -b --mime-type "$image")" != image/png ] && magick "$image[0]" "png:$image.png"; then
+        wl-copy --type image/png < "$image.png"
+    else
+        wl-copy --type image/png < "$image"
+    fi
+elif has x-special/gnome-copied-files; then
+    # First line is the verb ("copy"), the rest are file URIs.
+    from_x11 x-special/gnome-copied-files | tail -n +2 | wl-copy --type text/uri-list
+elif has UTF8_STRING; then
+    from_x11 UTF8_STRING | wl-copy --type text/plain
+elif has text/html; then
+    from_x11 text/html | wl-copy --type text/html
+fi

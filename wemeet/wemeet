@@ -1,0 +1,4 @@
+#!/bin/sh
+# Start Tencent Meeting with working screen sharing, see portal_fix.cpp
+export LD_PRELOAD="$HOME/.local/share/hyprland-tencent-fixes/wemeet/portal_fix.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec /usr/bin/wemeet "$@"
