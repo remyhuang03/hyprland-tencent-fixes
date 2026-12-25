@@ -1,112 +1,99 @@
 # hyprland-tencent-fixes
 
-[English](README.en.md)
+[简体中文](README.zh-CN.md)
 
-让腾讯会议、QQ 和微信在 Hyprland 上正常工作的补丁。
+Fixes that make Tencent Meeting, QQ and WeChat work on Hyprland.
 
-| 应用 | 问题 | 修复方式 |
+| App | Problem | Fix |
 | --- | --- | --- |
-| 腾讯会议 | 选完屏幕后共享没有开始 | `LD_PRELOAD` 库，等选完屏幕再开始共享 |
-| QQ | 提示复制成功，剪贴板里却没有 | `LD_PRELOAD` 库，把 X11 剪贴板转到 Wayland |
-| 微信 | 画面裁切变形、输入法无效、只能发送沙箱目录里的文件 | 启动脚本：XWayland、fcitx、不用沙箱 |
+| Tencent Meeting | Screen sharing never starts after you pick a screen | `LD_PRELOAD` library that waits for the picker |
+| QQ | "Copied" is shown, but the clipboard stays unchanged | `LD_PRELOAD` library that forwards the X11 clipboard to Wayland |
+| WeChat | Cropped window, no input method, can only send files from the sandbox folder | Launcher: XWayland, fcitx, no sandbox |
 
-所有文件都装在 `~/.local` 下，不需要 root，也不修改软件包文件，所以升级软件不会覆盖补丁。
+Everything is installed under `~/.local`. It needs no root and changes no package files, so app updates do not overwrite it.
 
-## 安装
+## Install
 
 ```sh
 git clone https://github.com/remyhuang03/hyprland-tencent-fixes
 cd hyprland-tencent-fixes
-./install.sh              # 安装本机已有应用的补丁
-./install.sh qq wechat    # 或者只装其中几个
+./install.sh              # fixes for the apps found on this machine
+./install.sh qq wechat    # or only some of them
 ```
 
-装完后**彻底退出**应用（包括托盘图标）再重新打开。
+Then **quit the app fully**, tray icon included, and start it again.
 
-如果从终端启动，`~/.local/bin` 要排在 `PATH` 里 `/usr/bin` 的前面。从应用菜单启动则没有这个要求。
+To start the apps from a terminal, `~/.local/bin` must come before `/usr/bin` in `PATH`. The application menu works either way.
 
-Arch Linux 上的依赖：
+Dependencies on Arch Linux:
 
 ```sh
 sudo pacman -S --needed gcc pkgconf qt5-base libx11 xclip wl-clipboard file imagemagick jq
 ```
 
-卸载：`./install.sh --uninstall`。不会动聊天记录和应用数据。
+Uninstall with `./install.sh --uninstall`. Chat history and app data are not touched.
 
-## 腾讯会议：无法共享屏幕
+## Tencent Meeting: screen sharing
 
-腾讯会议调用 portal 的 `SelectSources` 后不等结果，立刻调用 `Start`。`xdg-desktop-portal-hyprland` 在 `SelectSources` 阶段弹出选择窗口，此时你还没选完，portal 就用 `Sources not selected` 拒绝了 `Start`，会话随之关闭。KDE 在 `Start` 阶段才弹窗，所以没有这个问题。
+Tencent Meeting calls the portal's `SelectSources` and then `Start` at once, without waiting for the result. `xdg-desktop-portal-hyprland` shows its picker during `SelectSources`, so `Start` arrives too early, is rejected with `Sources not selected`, and the session closes. KDE shows its picker during `Start`, which hides the bug.
 
-`wemeet/portal_fix.cpp` 拦截 `QDBusConnection::call`，遇到这个错误就每 0.1 秒重试一次，直到选完或取消。
+`wemeet/portal_fix.cpp` wraps `QDBusConnection::call` and retries every 0.1 s on that error, until you pick a screen or cancel. The Tencent Meeting window does not respond while the picker is open.
 
-选择窗口打开期间，腾讯会议的界面会暂时没有响应。
+## QQ: clipboard
 
-## QQ：复制的内容不在剪贴板里
+QQ's window is a Wayland one, but its native module `wrapper.node` copies through X11. Hyprland only forwards the X11 clipboard to Wayland while an X11 window has focus, which QQ never has.
 
-QQ 的窗口是 Wayland 的，原生模块 `wrapper.node` 却用 X11 写剪贴板。只有 X11 窗口有焦点时，Hyprland 才会把 X11 剪贴板同步到 Wayland，而 QQ 永远不满足这个条件。
+After each copy, `qq/clipboard_hook.c` starts `qq/x11-to-wayland-clipboard`, which passes the content to `wl-copy`. QQ also labels JPEG data as `image/png`, so the script converts it to a real PNG.
 
-`qq/clipboard_hook.c` 在 QQ 每次复制后启动 `qq/x11-to-wayland-clipboard`，由它转交给 `wl-copy`。QQ 会把 JPEG 也标成 `image/png`，脚本会把它转成真正的 PNG。
+`wl-copy` offers one format at a time, in this order: image, files, text, HTML. A message that mixes text and images keeps only one of them.
 
-`wl-copy` 一次只能提供一种格式，优先级是图片、文件、文字、HTML。因此复制图文混排的消息时，只会保留其中一种。
+Run `qq/test.sh` after installing to check it without QQ. It replaces your clipboard.
 
-安装后可以运行 `qq/test.sh` 检查，不需要打开 QQ。它会覆盖当前剪贴板。
+## WeChat: display, input method, files
 
-## 微信：显示、输入法和文件
-
-- **显示**：微信自带的 Qt 5 在 Wayland 下不遵守 Hyprland 分配的窗口大小，所以改用 XWayland。开启 `xwayland:force_zero_scaling` 时，脚本会读取每个显示器的缩放比例。改了显示器缩放后要重启微信。
-- **输入法**：设置 `QT_IM_MODULE=fcitx`。如果环境里已经有这个变量，就用原来的值。
-- **文件**：直接运行 `/opt/wechat/wechat`，不经过 AUR `wechat` 包的 `portable` 沙箱，文件选择器可以访问所有目录。
+- **Display**: WeChat's bundled Qt 5 ignores the window size Hyprland assigns on Wayland, so it runs on XWayland. With `xwayland:force_zero_scaling` on, the launcher uses each monitor's scale. Restart WeChat after changing a scale.
+- **Input method**: sets `QT_IM_MODULE=fcitx`, unless the variable is already set.
+- **Files**: runs `/opt/wechat/wechat` directly instead of through the `portable` sandbox of the AUR `wechat` package, so the file picker reaches every folder.
 
 > [!WARNING]
-> 不用沙箱意味着微信能读取你的用户账号能读取的所有文件。如果你更看重隔离，请不要安装微信的补丁。
+> Without the sandbox, WeChat can read every file your user account can read. Do not install the WeChat fix if you prefer the isolation.
 
-### 保留沙箱版微信的聊天记录
+### Keep the chat history of the sandboxed WeChat
 
-沙箱版的数据在 `~/.local/share/WeChat_Data`。**第一次启动之前**先退出微信、备份这个目录，再建立链接：
+The sandboxed version keeps its data in `~/.local/share/WeChat_Data`. **Before the first start**, quit WeChat, back up that folder, and link it:
 
 ```sh
 ln -s ~/.local/share/WeChat_Data/.xwechat ~/.xwechat
 ln -s ~/.local/share/WeChat_Data/xwechat_files ~/Documents/xwechat_files
 ```
 
-如果没有 `~/Documents` 目录，第二个链接应放在 `~/xwechat_files`。链接放错位置时，微信会新建一个空的数据目录，原来的记录不会丢，改好链接重启即可。
+Without a `~/Documents` folder, the second link belongs at `~/xwechat_files`. If the link is in the wrong place, WeChat creates an empty data folder. The old history is not lost: fix the link and restart.
 
-### 候选窗太小
+### Candidate window too small
 
-XWayland 程序的候选窗由 fcitx5 按 96 DPI 绘制，在高分屏上会偏小。在 `~/.config/fcitx5/conf/classicui.conf` 里把字号乘以显示器缩放，再把 Wayland 的 DPI 除以同一个数，Wayland 程序里的候选窗就保持原样。以缩放 1.6、原字号 10 为例：
+fcitx5 draws the candidate window of XWayland apps at 96 DPI, which is small on HiDPI screens. In `~/.config/fcitx5/conf/classicui.conf`, multiply the font size by the monitor scale and divide the Wayland DPI by it, so Wayland apps stay the same. For scale 1.6 and font size 10:
 
 ```ini
 Font="Sans 16"
 ForceWaylandDPI=60
 ```
 
-然后重启 fcitx5，或者运行：
+Then restart fcitx5, or run:
 
 ```sh
 busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 ReloadAddonConfig s classicui
 ```
 
-## 测试环境
+## Tested with
 
-Arch Linux，2026 年 12 月：
+Arch Linux, December 2026: Hyprland 0.57.2, xdg-desktop-portal 1.22.2, xdg-desktop-portal-hyprland 1.5.0, `wemeet-bin` 3.26.10.401, `linuxqq-appimage` 3.2.36, `wechat-bin` 4.1.13.26, fcitx5 5.1.25.
 
-| 软件 | 版本 |
-| --- | --- |
-| Hyprland | 0.57.2 |
-| xdg-desktop-portal / -hyprland | 1.22.2 / 1.5.0 |
-| `wemeet-bin` | 3.26.10.401 |
-| `linuxqq-appimage` | 3.2.36 |
-| `wechat-bin` | 4.1.13.26 |
-| fcitx5 | 5.1.25 |
+- **WeChat**: display, Chinese input and sending a file from outside the home folder were tested in the real app.
+- **Tencent Meeting**: tested with the same call order against an isolated portal, not yet confirmed in a real meeting.
+- **QQ**: the hook was tested with `qq/test.sh` and the bridge with an image copied in QQ, not yet confirmed end to end in a logged-in QQ.
 
-验证程度：
+Other versions and packages are untested. Issues with your results are welcome.
 
-- **微信**：在真实应用里测过显示、中文输入、发送主目录之外的文件。
-- **腾讯会议**：在隔离的 portal 环境里用相同的调用顺序测过，还没有在真实会议里确认。
-- **QQ**：hook 用 `qq/test.sh` 测过，转发脚本用 QQ 真实复制的图片测过，还没有在登录状态下完整确认。
+## License
 
-其他版本或打包方式没有测过。欢迎提 issue 告诉我结果。
-
-## 许可证
-
-[MIT](LICENSE)。本项目与腾讯无关，仓库里不包含腾讯的代码或文件。
+[MIT](LICENSE). Not affiliated with Tencent. This repository contains no Tencent code or files.
